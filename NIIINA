@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>旅遊基金與儲蓄記帳簿</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        morandi: {
+                            bg: '#F5F4F0',          // 極柔和米白灰
+                            card: '#FCFAF7',        // 暖白
+                            dark: '#4E534C',        // 深灰綠（文字）
+                            sage: '#9EB097',        // 莫蘭迪鼠尾草綠 (主色)
+                            sageLight: '#E8ECE7',   // 輕透綠
+                            rose: '#C99E93',        // 莫蘭迪豆沙紅 (超支、支出)
+                            roseLight: '#F5ECE9',   // 輕透紅
+                            blue: '#98ADB8',        // 莫蘭迪霧霾藍 (儲蓄、收入)
+                            blueLight: '#EBF0F2',   // 輕透藍
+                            mustard: '#C2A37A',     // 莫蘭迪芥末黃
+                            mustardLight: '#F7F3EC' // 輕透黃
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F5F4F0;
+            color: #4E534C;
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-image: radial-gradient(#9EB09715 1px, transparent 1px), radial-gradient(#98ADB815 1px, transparent 1px);
+            background-size: 24px 24px;
+            background-position: 0 0, 12px 12px;
+        }
+        /* 美化滾動條 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F5F4F0;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D1CDCE;
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9EB097;
+        }
+        /* 玻璃微光澤 */
+        .glass-card {
+            background: rgba(252, 250, 247, 0.9);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 30px -10px rgba(78, 83, 76, 0.08);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .glass-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 16px 35px -12px rgba(78, 83, 76, 0.12);
+        }
+    </style>
+</head>
+<body class="min-h-screen py-6 px-4 md:px-8">
+
+    <!-- 瀏覽器儲存空間受限警示條 (預設隱藏，若被沙盒封鎖則動態顯示) -->
+    <div id="storageWarning" class="hidden max-w-7xl mx-auto mb-6 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3.5 text-xs md:text-sm font-medium rounded-2xl flex items-center justify-between shadow-sm relative transition-all duration-300">
+        <div class="flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600 animate-pulse text-base"></i>
+            <span>偵測到瀏覽器限制了儲存空間（可能是因為目前處於線上預覽環境）。強烈建議您點擊右上角<strong>「複製代碼」</strong>存成 <strong>index.html</strong> 於本機打開，即可永久保存數據！</span>
+        </div>
+        <button onclick="this.parentElement.remove()" class="text-amber-500 hover:text-amber-800 transition-colors ml-4 focus:outline-none">
+            <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+    </div>
+
+    <!-- Toast 訊息通知元件 (非阻塞，取代傳統 alert) -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none"></div>
+
+    <!-- 刪除確認 Modal -->
+    <div id="deleteModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-all duration-300">
+            <div class="text-center">
+                <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-morandi-roseLight text-morandi-rose mb-4">
+                    <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-morandi-dark mb-2">確定要刪除此筆紀錄嗎？</h3>
+                <p class="text-sm text-gray-500 mb-6">此操作將無法還原，您的記帳數據將會即時重新計算與更新。</p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium transition-colors">取消</button>
+                <button id="confirmDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-morandi-rose text-white hover:bg-opacity-90 font-medium transition-colors">確定刪除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂支出預算 Modal -->
+    <div id="budgetModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-all duration-300">
+            <h3 class="text-lg font-bold text-morandi-dark mb-4">調整本月預算上限</h3>
+            <div class="mb-5">
+                <label class="block text-xs text-gray-500 mb-2 font-medium">請輸入新的預算上限金額 (NTD)</label>
+                <input type="number" id="newBudgetInput" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-morandi-dark font-semibold focus:outline-none focus:ring-2 focus:ring-morandi-rose/40" placeholder="例如：15000">
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeBudgetModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium transition-colors">取消</button>
+                <button onclick="saveNewBudget()" class="flex-1 py-2.5 rounded-xl bg-morandi-rose text-white hover:bg-opacity-90 font-medium transition-colors">確認修改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂儲蓄目標 Modal -->
+    <div id="savingsGoalModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-all duration-300">
+            <h3 class="text-lg font-bold text-morandi-dark mb-4">調整每月固定儲蓄目標</h3>
+            <div class="mb-5">
+                <label class="block text-xs text-gray-500 mb-2 font-medium">請輸入新的每月儲蓄目標 (NTD)</label>
+                <input type="number" id="newSavingsGoalInput" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-morandi-dark font-semibold focus:outline-none focus:ring-2 focus:ring-morandi-blue/40" placeholder="例如：10000">
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeSavingsGoalModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium transition-colors">取消</button>
+                <button onclick="saveNewSavingsGoal()" class="flex-1 py-2.5 rounded-xl bg-morandi-blue text-white hover:bg-opacity-90 font-medium transition-colors">確認修改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 清空所有數據確認 Modal -->
+    <div id="clearAllModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-all duration-300">
+            <div class="text-center">
+                <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-morandi-roseLight text-morandi-rose mb-4">
+                    <i class="fa-solid fa-trash-can text-xl animate-bounce"></i>
+                </div>
+                <h3 class="text-lg font-bold text-morandi-dark mb-2">確定要清除所有記帳數據嗎？</h3>
+                <p class="text-sm text-gray-500 mb-6">此動作將清空所有本地儲存之收支紀錄、設定之預算與自訂快捷鍵，重設回出廠狀態且無法復原！</p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeClearAllModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium transition-colors">取消</button>
+                <button onclick="executeClearAll()" class="flex-1 py-2.5 rounded-xl bg-morandi-rose text-white hover:bg-opacity-90 font-medium transition-colors">確定重設</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂旅遊基礎基金 Modal -->
+    <div id="travelFundModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-all duration-300">
+            <h3 class="text-lg font-bold text-morandi-dark mb-4">調整旅遊基礎儲備基金</h3>
+            <div class="mb-5">
+                <label class="block text-xs text-gray-500 mb-2 font-medium">請輸入您的初始/基礎旅遊基金 (NTD)</label>
+                <input type="number" id="newTravelFundInput" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-morandi-dark font-semibold focus:outline-none focus:ring-2 focus:ring-morandi-sage/40" placeholder="例如：5000">
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeTravelFundModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium transition-colors">取消</button>
+                <button onclick="saveNewTravelFund()" class="flex-1 py-2.5 rounded-xl bg-morandi-sage text-white hover:bg-opacity-90 font-medium transition-colors">確認修改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 編輯快捷動作 Modal -->
+    <div id="quickActionEditModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl transform scale-95 transition-all duration-300">
+            <h3 class="text-lg font-bold text-morandi-dark mb-4" id="quickActionEditTitle">編輯快捷動作</h3>
+            <input type="hidden" id="editQuickActionId">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1.5 font-medium">快速鍵名稱</label>
+                    <input type="text" id="editQuickActionName" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm text-morandi-dark focus:outline-none focus:ring-2 focus:ring-morandi-sage/40">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1.5 font-medium">預設金額 (NTD)</label>
+                        <input type="number" id="editQuickActionAmount" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm text-morandi-dark font-bold focus:outline-none focus:ring-2 focus:ring-morandi-sage/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1.5 font-medium">圖標 Emoji</label>
+                        <input type="text" id="editQuickActionEmoji" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-morandi-sage/40" placeholder="🍔">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1.5 font-medium">分類項目</label>
+                        <select id="editQuickActionCategory" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none">
+                            <option value="餐飲">🍔 餐飲</option>
+                            <option value="寵物">🐾 寵物</option>
+                            <option value="娛樂">🎬 娛樂</option>
+                            <option value="交通">🚗 交通</option>
+                            <option value="生活用品">🧴 生活用品</option>
+                            <option value="股票">📈 股票</option>
+                            <option value="其他支出">🏷️ 其他支出</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1.5 font-medium">支付方式</label>
+                        <select id="editQuickActionPayment" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none">
+                            <option value="現金">現金</option>
+                            <option value="信用卡">信用卡</option>
+                            <option value="行動支付">行動支付</option>
+                            <option value="銀行轉帳">銀行轉帳</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-3 mt-6">
+                <button onclick="closeQuickActionEditModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium transition-colors">取消</button>
+                <button onclick="saveQuickActionEdit()" class="flex-1 py-2.5 rounded-xl bg-morandi-sage text-white hover:bg-opacity-90 font-medium transition-colors">儲存修改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 快速記帳金額確認 Modal -->
+    <div id="quickAddConfirmModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-all duration-300">
+            <h3 class="text-lg font-bold text-morandi-dark mb-1" id="quickAddConfirmTitle">確認快速記帳</h3>
+            <p class="text-xs text-gray-500 mb-4" id="quickAddConfirmSubtitle">請確認或調整此筆支出的金額後送出</p>
+            <input type="hidden" id="quickAddActionId">
+            <div class="mb-5">
+                <label class="block text-xs text-gray-500 mb-1.5 font-medium">記帳金額 (NTD)</label>
+                <div class="relative">
+                    <span class="absolute left-3.5 top-2.5 text-gray-400 font-semibold text-sm">$</span>
+                    <input type="number" id="quickAddConfirmAmount" class="w-full bg-gray-50 border border-gray-200 rounded-xl pl-8 pr-4 py-2.5 text-sm text-morandi-dark font-bold focus:outline-none focus:ring-2 focus:ring-morandi-sage/40" placeholder="0">
+                </div>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeQuickAddConfirmModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium transition-colors">取消</button>
+                <button onclick="submitQuickAdd()" class="flex-1 py-2.5 rounded-xl bg-morandi-sage text-white hover:bg-opacity-90 font-medium transition-colors">確認送出</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto space-y-8">
+        
+        <!-- 頂部頁首與問候語 -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white/40 p-6 rounded-3xl backdrop-blur-md border border-white/50">
+            <div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-morandi-sage text-white text-lg shadow-sm">
+                        <i class="fa-solid fa-leaf"></i>
+                    </span>
+                    <div>
+                        <h1 class="text-2xl font-bold tracking-tight text-morandi-dark">旅遊基金與儲蓄記帳簿</h1>
+                        <p class="text-xs text-gray-500 mt-0.5">我的專屬儲蓄與旅遊規劃日常</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                <!-- 資料備份與管理功能 -->
+                <div class="flex items-center gap-1 bg-white/80 px-3.5 py-2 rounded-2xl border border-gray-100 text-xs font-semibold shadow-sm text-morandi-dark">
+                    <span class="text-gray-400 mr-2 flex items-center gap-1"><i class="fa-solid fa-database text-morandi-sage text-[10px]"></i> 資料備份</span>
+                    <button onclick="exportData()" class="text-morandi-blue hover:text-morandi-dark flex items-center gap-1 transition-colors px-1.5 py-0.5 rounded-md hover:bg-gray-50" title="下載資料備份檔 (.json)">
+                        <i class="fa-solid fa-cloud-arrow-down"></i> 匯出
+                    </button>
+                    <span class="text-gray-200">|</span>
+                    <button onclick="document.getElementById('importFile').click()" class="text-morandi-sage hover:text-morandi-dark flex items-center gap-1 transition-colors px-1.5 py-0.5 rounded-md hover:bg-gray-50" title="載入資料備份檔 (.json)">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> 匯入
+                    </button>
+                    <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(event)">
+                    <span class="text-gray-200">|</span>
+                    <button onclick="requestClearAll()" class="text-morandi-rose hover:text-red-700 flex items-center gap-1 transition-colors px-1.5 py-0.5 rounded-md hover:bg-gray-50" title="清空全部並重設">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+                
+                <div class="flex items-center gap-3 bg-white/70 px-4 py-2 rounded-2xl border border-gray-100">
+                    <span class="w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse"></span>
+                    <span class="text-xs text-gray-600 font-medium" id="liveClock">2026 / 06 / 07 日</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- 頂部視覺化儀表板 (Dashboard) -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- 1. 當前旅遊基金 -->
+            <div class="glass-card rounded-3xl p-6 relative overflow-hidden">
+                <div class="absolute -right-4 -bottom-4 text-morandi-sageLight opacity-40 text-8xl pointer-events-none">
+                    <i class="fa-solid fa-plane-departure"></i>
+                </div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-sm font-semibold text-gray-500">當前旅遊基金</span>
+                    <div class="flex gap-2">
+                        <button onclick="openTravelFundModal()" class="text-xs text-morandi-sage hover:underline font-semibold focus:outline-none">
+                            <i class="fa-solid fa-pen-to-square mr-0.5"></i>設定初始
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span class="text-3xl font-bold text-morandi-dark" id="travelFund">$0</span>
+                    <span class="text-xs text-gray-400">NTD</span>
+                </div>
+                <p class="text-[10px] text-gray-400 mt-3 border-t border-gray-100 pt-3">
+                    <i class="fa-solid fa-circle-info text-morandi-sage mr-1"></i>公式：初始額 + 總儲蓄 - 總支出，即時連動計算！
+                </p>
+            </div>
+
+            <!-- 2. 每月固定儲蓄金 (可自訂儲蓄目標與新增) -->
+            <div class="glass-card rounded-3xl p-6 relative overflow-hidden">
+                <div class="absolute -right-4 -bottom-4 text-morandi-blueLight opacity-40 text-8xl pointer-events-none">
+                    <i class="fa-solid fa-piggy-bank"></i>
+                </div>
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-sm font-semibold text-gray-500">每月固定儲蓄金</span>
+                    <div class="flex items-center gap-2">
+                        <button onclick="openSavingsGoalModal()" class="text-xs text-morandi-blue hover:underline font-semibold focus:outline-none">
+                            <i class="fa-solid fa-pen-to-square mr-0.5"></i>設定目標
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-2 mb-3">
+                    <span class="text-3xl font-bold text-morandi-dark" id="currentSavings">$0</span>
+                    <span class="text-sm text-gray-400">/ <span id="savingGoalDisplay">$10,000</span></span>
+                </div>
+                <!-- 儲蓄進度條 -->
+                <div class="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                    <div id="savingProgressBar" class="bg-morandi-blue h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between text-[10px] text-gray-400 mt-1.5 font-medium">
+                    <span>5號自動撥入 $10,000 已注入基金</span>
+                    <span id="savingPercent">0%</span>
+                </div>
+            </div>
+
+            <!-- 3. 本月總支出 -->
+            <div class="glass-card rounded-3xl p-6 relative overflow-hidden">
+                <div class="absolute -right-4 -bottom-4 text-morandi-roseLight opacity-40 text-8xl pointer-events-none">
+                    <i class="fa-solid fa-wallet"></i>
+                </div>
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-sm font-semibold text-gray-500">本月總支出</span>
+                    <button onclick="openBudgetModal()" class="text-xs text-morandi-rose hover:underline font-semibold focus:outline-none">
+                        <i class="fa-solid fa-pen-to-square mr-0.5"></i>設定預算
+                    </button>
+                </div>
+                <div class="flex items-baseline gap-2 mb-3">
+                    <span class="text-3xl font-bold text-morandi-dark" id="totalExpenses">$0</span>
+                    <span class="text-sm text-gray-400">/ <span id="budgetGoalDisplay">$10,000</span></span>
+                </div>
+                <!-- 預算進度條 -->
+                <div class="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                    <div id="budgetProgressBar" class="bg-morandi-rose h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between text-[10px] text-gray-400 mt-1.5 font-medium">
+                    <span>預算進度</span>
+                    <span id="budgetPercent">0%</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 主要工作區：快捷鍵、新增表單 & 統計圖表、歷史紀錄 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- 左側：快捷記帳 + 新增表單 -->
+            <div class="lg:col-span-5 space-y-8">
+                
+                <!-- 1. 可自訂金額與項目的快捷動作 -->
+                <div class="glass-card rounded-3xl p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-morandi-mustard"></span>
+                            <h2 class="text-base font-bold text-morandi-dark">快捷動作 (點擊調整並送出)</h2>
+                        </div>
+                        <span class="text-[10px] text-gray-400 font-semibold"><i class="fa-solid fa-pen mr-1"></i>右上角可自訂屬性</span>
+                    </div>
+                    <!-- 快捷鍵動態載入容器 -->
+                    <div class="grid grid-cols-2 gap-3" id="quickActionsContainer">
+                        <!-- 由 JavaScript 動態生成 -->
+                    </div>
+                </div>
+
+                <!-- 2. 手動新增收支表單 (新增儲蓄支援) -->
+                <div class="glass-card rounded-3xl p-6">
+                    <div class="flex items-center gap-2 mb-5">
+                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-morandi-sage"></span>
+                        <h2 class="text-base font-bold text-morandi-dark">新增收支明細</h2>
+                    </div>
+                    <form id="financeForm" class="space-y-4" onsubmit="handleFormSubmit(event)">
+                        <!-- 收支種類 & 支付方式 -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1.5 font-medium">交易類型</label>
+                                <select id="formType" class="w-full bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5 text-sm text-morandi-dark font-medium focus:outline-none focus:ring-2 focus:ring-morandi-sage/40 transition-all" onchange="adjustCategories()">
+                                    <option value="expense">支出 (-)</option>
+                                    <option value="income">收入 (+)</option>
+                                    <option value="saving">儲蓄 (+)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1.5 font-medium">支付方式/帳戶</label>
+                                <select id="formPayment" class="w-full bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5 text-sm text-morandi-dark font-medium focus:outline-none focus:ring-2 focus:ring-morandi-sage/40 transition-all">
+                                    <option value="現金">現金</option>
+                                    <option value="信用卡">信用卡</option>
+                                    <option value="行動支付">行動支付</option>
+                                    <option value="銀行轉帳">銀行轉帳</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- 交易類別 & 日期 -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1.5 font-medium">交易分類</label>
+                                <select id="formCategory" class="w-full bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5 text-sm text-morandi-dark font-medium focus:outline-none focus:ring-2 focus:ring-morandi-sage/40 transition-all">
+                                    <!-- 動態生成分類 -->
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1.5 font-medium">交易日期</label>
+                                <input type="date" id="formDate" required class="w-full bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5 text-sm text-morandi-dark font-medium focus:outline-none focus:ring-2 focus:ring-morandi-sage/40 transition-all">
+                            </div>
+                        </div>
+
+                        <!-- 金額 & 備註項目 -->
+                        <div class="grid grid-cols-1 gap-4">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1.5 font-medium">記帳金額 (NTD)</label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-2.5 text-gray-400 font-semibold text-sm">$</span>
+                                    <input type="number" id="formAmount" min="1" required class="w-full bg-gray-50 border border-gray-100 rounded-xl pl-8 pr-4 py-2.5 text-sm text-morandi-dark font-bold focus:outline-none focus:ring-2 focus:ring-morandi-sage/40 transition-all" placeholder="0">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1.5 font-medium">項目備註 (選填)</label>
+                                <input type="text" id="formRemark" class="w-full bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5 text-sm text-morandi-dark focus:outline-none focus:ring-2 focus:ring-morandi-sage/40 transition-all" placeholder="例如：買波波磨牙小點心">
+                            </div>
+                        </div>
+
+                        <!-- 提交按鈕 -->
+                        <button type="submit" class="w-full mt-2 py-3 bg-morandi-sage hover:bg-opacity-90 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-pencil"></i>
+                            <span>新增記帳明細</span>
+                        </button>
+                    </form>
+                </div>
+
+            </div>
+
+            <!-- 右側：交易明細列表 & 圓餅圖分析 -->
+            <div class="lg:col-span-7 space-y-8">
+                
+                <!-- 1. 交易紀錄列表 -->
+                <div class="glass-card rounded-3xl p-6 flex flex-col min-h-[380px]">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 border-b border-gray-100 pb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-morandi-rose"></span>
+                            <h2 class="text-base font-bold text-morandi-dark">最近交易明細</h2>
+                        </div>
+                        <!-- 篩選器與搜尋 -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="relative">
+                                <span class="absolute left-3 top-2.5 text-gray-400 text-xs"><i class="fa-solid fa-magnifying-glass"></i></span>
+                                <input type="text" id="historySearch" oninput="renderHistoryTable()" placeholder="搜尋備註..." class="w-28 sm:w-36 bg-gray-50 border border-gray-100 rounded-xl pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-morandi-sage text-morandi-dark">
+                            </div>
+                            <select id="typeFilter" onchange="renderHistoryTable()" class="bg-gray-50 border border-gray-100 rounded-xl px-2.5 py-1.5 text-xs text-morandi-dark font-medium focus:outline-none">
+                                <option value="all">全部類型</option>
+                                <option value="expense">支出</option>
+                                <option value="income">收入</option>
+                                <option value="saving">儲蓄</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 歷史明細容器 -->
+                    <div class="flex-1 overflow-y-auto max-h-[350px] pr-1 space-y-3" id="historyList">
+                        <!-- 動態插入明細卡片 -->
+                    </div>
+
+                    <!-- 無交易紀錄時的預設提示 -->
+                    <div id="tableEmptyState" class="hidden flex-col items-center justify-center text-center py-12">
+                        <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center text-gray-300 mb-3">
+                            <i class="fa-regular fa-folder-open text-2xl"></i>
+                        </div>
+                        <h3 class="text-sm font-semibold text-morandi-dark mb-1">找不到相關紀錄</h3>
+                        <p class="text-xs text-gray-400">試著更換篩選條件，或在左側開始新增吧！</p>
+                    </div>
+                </div>
+
+                <!-- 2. 支出圖表分析區 -->
+                <div class="glass-card rounded-3xl p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-morandi-blue"></span>
+                            <h2 class="text-base font-bold text-morandi-dark">本月支出比例分析</h2>
+                        </div>
+                        <span class="text-xs text-gray-400">依據支出類別統計</span>
+                    </div>
+                    <div class="relative flex flex-col items-center justify-center py-4 min-h-[250px]">
+                        <!-- 無資料時顯示 -->
+                        <div id="chartEmptyState" class="absolute inset-0 flex flex-col items-center justify-center text-center p-4 bg-morandi-card z-10 rounded-2xl">
+                            <div class="w-20 h-20 bg-morandi-sageLight rounded-full flex items-center justify-center text-morandi-sage mb-3">
+                                <i class="fa-solid fa-chart-pie text-3xl"></i>
+                            </div>
+                            <h3 class="text-sm font-bold text-morandi-dark mb-1">尚無本月支出數據</h3>
+                            <p class="text-xs text-gray-400 max-w-[200px]">新增一筆支出或使用快捷記帳，圖表將會自動呈現！</p>
+                        </div>
+                        <!-- Canvas 畫布 -->
+                        <div class="w-full max-w-[240px] md:max-w-[280px]">
+                            <canvas id="expenseChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- 頁尾 -->
+        <footer class="text-center text-xs text-gray-400 py-6">
+            <p>© 2026 波波專屬記帳簿. All Rights Reserved. Made with ♥ for Bobo.</p>
+        </footer>
+
+    </div>
+
+    <script>
+        // 偵測沙盒環境下 localStorage 是否被停用
+        let storageAvailable = true;
+        try {
+            localStorage.setItem('bobo_sandbox_test', '1');
+            localStorage.removeItem('bobo_sandbox_test');
+        } catch(e) {
+            storageAvailable = false;
+            console.warn("Storage is sandboxed or disabled by the current browsing environment.");
+        }
+
+        // 類別選單選項
+        const categories = {
+            expense: ['餐飲', '寵物', '娛樂', '交通', '生活用品', '股票', '其他支出'],
+            income: ['薪資', '獎金', '投資理財', '其他收入'],
+            saving: ['定期存款', '數位帳戶', '基金儲蓄', '緊急預備金', '其他儲蓄']
+        };
+
+        // 預設與使用者預算 (加上安全讀取封裝，即使 localStorage 權限被瀏覽器鎖死，網頁也不會崩潰)
+        let budgetGoal = 15000;
+        let savingsGoal = 10000;
+        let travelFundAmount = 5000;
+        
+        let quickActions = [
+            { id: 'q1', name: '吃大餐', amount: 1000, category: '餐飲', payment: '信用卡', emoji: '🍔' },
+            { id: 'q2', name: '波波零食', amount: 350, category: '寵物', payment: '現金', emoji: '🐰' },
+            { id: 'q3', name: '波波草', amount: 450, category: '寵物', payment: '行動支付', emoji: '🌱' },
+            { id: 'q4', name: '波波飼料', amount: 1200, category: '寵物', payment: '信用卡', emoji: '🐾' },
+            { id: 'q5', name: '波波用品', amount: 450, category: '寵物', payment: '行動支付', emoji: '🧸' },
+            { id: 'q6', name: '買股', amount: 5000, category: '股票', payment: '銀行轉帳', emoji: '📈' }
+        ];
+
+        let transactions = [];
+
+        // 若 storage 可用，從 localStorage 抓取，否則維持上述初始預設
+        if (storageAvailable) {
+            budgetGoal = parseInt(localStorage.getItem('bobo_budget')) || 15000;
+            savingsGoal = parseInt(localStorage.getItem('bobo_savings_goal')) || 10000;
+            travelFundAmount = parseInt(localStorage.getItem('bobo_travel_fund')) || 5000;
+            quickActions = JSON.parse(localStorage.getItem('bobo_quick_actions')) || quickActions;
+            transactions = JSON.parse(localStorage.getItem('bobo_transactions')) || [];
+        }
+        
+        // 圖表物件
+        let expenseChartInstance = null;
+        
+        // 刪除用暫存 ID
+        let pendingDeleteId = null;
+
+        // 當 DOM 載入完成時執行初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 動態檢測：若 storage 權限被沙盒封鎖，主動在畫面頂端彈出精美提醒
+            if (!storageAvailable) {
+                document.getElementById('storageWarning').classList.remove('hidden');
+                showToast("⚠️ 目前環境限制了本地儲存！請依照最上方警示條說明「存為檔案本機打開」，即可永久保存數據！", "warning");
+            }
+
+            // 智慧升級：若使用者已有舊的 localStorage 快捷清單，自動將全新的「買股」按鈕追加進去
+            if (storageAvailable && localStorage.getItem('bobo_quick_actions')) {
+                let tempActions = JSON.parse(localStorage.getItem('bobo_quick_actions'));
+                if (!tempActions.some(q => q.id === 'q6')) {
+                    tempActions.push({ id: 'q6', name: '買股', amount: 5000, category: '股票', payment: '銀行轉帳', emoji: '📈' });
+                    localStorage.setItem('bobo_quick_actions', JSON.stringify(tempActions));
+                    quickActions = tempActions;
+                }
+            }
+
+            // 設定日期預設為今天
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('formDate').value = today;
+
+            // 調整時間器
+            updateClock();
+            setInterval(updateClock, 60000);
+
+            // 偵測並自動提撥每月 5 號的固定儲蓄 $10,000
+            checkAndApplyAutoSaving();
+
+            // 初始化類別下拉選單
+            adjustCategories();
+
+            // 渲染快捷鍵按鈕
+            renderQuickActions();
+
+            // 更新儀表板、表格與圖表
+            updateDashboard();
+
+            // 註冊刪除確認按鈕事件
+            document.getElementById('confirmDeleteBtn').onclick = executeDelete;
+        });
+
+        // 時鐘功能
+        function updateClock() {
+            const days = ['日', '一', '二', '三', '四', '五', '六'];
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const date = String(now.getDate()).padStart(2, '0');
+            const day = days[now.getDay()];
+            document.getElementById('liveClock').innerText = `${year} / ${month} / ${date} (${day})`;
+        }
+
+        // 自動提撥每月 5 號固定儲蓄金額 ($10,000)
+        function checkAndApplyAutoSaving() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = now.getDate();
+
+            // 若今天日期大於等於 5 號，則檢查並觸發自動提撥
+            if (day >= 5) {
+                const targetDate = `${year}-${month}-05`;
+                // 檢查是否已存在該月 5 號的自動提撥紀錄
+                const isAlreadyDeposited = transactions.some(t => 
+                    t.type === 'saving' && 
+                    t.date === targetDate && 
+                    t.remark.includes('每月5號定期自動存款')
+                );
+
+                if (!isAlreadyDeposited) {
+                    const autoSavingTx = {
+                        id: 'auto-saving-' + year + '-' + month,
+                        type: 'saving',
+                        amount: 10000,
+                        category: '定期存款',
+                        date: targetDate,
+                        payment: '銀行轉帳',
+                        remark: '📅 每月5號定期自動存款 (同步注入旅遊基金)'
+                    };
+                    
+                    transactions.unshift(autoSavingTx);
+                    // 依時間排序
+                    transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+                    if (storageAvailable) {
+                        localStorage.setItem('bobo_transactions', JSON.stringify(transactions));
+                    }
+                    
+                    showToast(`📅 系統已自動幫您提撥 5 號固定儲蓄 $10,000 元！並同步新增至旅遊基金。`, 'info');
+                }
+            }
+        }
+
+        // 動態調整類別選單
+        function adjustCategories() {
+            const type = document.getElementById('formType').value;
+            const categorySelect = document.getElementById('formCategory');
+            categorySelect.innerHTML = '';
+            
+            categories[type].forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat;
+                opt.innerText = cat;
+                categorySelect.appendChild(opt);
+            });
+        }
+
+        // Toast 自訂通知函數
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            // 設定顏色
+            let bg = 'bg-morandi-sage';
+            let icon = 'fa-circle-check';
+            if (type === 'error') {
+                bg = 'bg-morandi-rose';
+                icon = 'fa-circle-exclamation';
+            } else if (type === 'info') {
+                bg = 'bg-morandi-blue';
+                icon = 'fa-bell';
+            } else if (type === 'warning') {
+                bg = 'bg-morandi-mustard';
+                icon = 'fa-circle-info';
+            }
+
+            toast.className = `${bg} text-white px-5 py-3.5 rounded-2xl shadow-lg flex items-center gap-3 transform translate-y-2 opacity-0 transition-all duration-300 pointer-events-auto min-w-[280px]`;
+            toast.innerHTML = `
+                <i class="fa-solid ${icon} text-lg"></i>
+                <div class="text-xs font-semibold flex-1">${message}</div>
+                <button class="text-white hover:text-opacity-80 ml-2 focus:outline-none" onclick="this.parentElement.remove()">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            `;
+            
+            container.appendChild(toast);
+            
+            // 動畫移入
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 50);
+
+            // 自動淡出
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 4000);
+        }
+
+        // 渲染快捷鍵按鈕到頁面
+        function renderQuickActions() {
+            const container = document.getElementById('quickActionsContainer');
+            container.innerHTML = '';
+
+            quickActions.forEach(q => {
+                const btn = document.createElement('div');
+                btn.className = `group relative flex flex-col justify-between items-start p-3.5 bg-white border border-gray-100 hover:border-morandi-sage/40 hover:bg-morandi-sageLight/20 rounded-2xl cursor-pointer transition-all shadow-sm`;
+                btn.setAttribute('onclick', `openQuickAddConfirmModal('${q.id}')`);
+                
+                btn.innerHTML = `
+                    <button onclick="openQuickActionEditModal(event, '${q.id}')" class="absolute top-2.5 right-2.5 text-gray-300 hover:text-morandi-sage w-6 h-6 rounded-full hover:bg-gray-100 flex items-center justify-center transition-colors shadow-sm focus:outline-none" title="客製化此快捷動作">
+                        <i class="fa-solid fa-pencil text-[10px]"></i>
+                    </button>
+                    <span class="text-morandi-sage bg-white w-8 h-8 rounded-full flex items-center justify-center shadow-sm text-sm group-hover:scale-110 transition-transform">${q.emoji}</span>
+                    <div class="mt-3 text-left">
+                        <span class="block text-xs text-gray-400 font-medium">${q.name}</span>
+                        <span class="text-sm font-extrabold text-morandi-dark">$${q.amount.toLocaleString()}</span>
+                    </div>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        // 開氣編輯快捷動作 Modal
+        function openQuickActionEditModal(event, id) {
+            event.stopPropagation(); // 阻止氣泡事件，防止觸發一鍵記帳
+            const action = quickActions.find(q => q.id === id);
+            if (!action) return;
+
+            document.getElementById('editQuickActionId').value = action.id;
+            document.getElementById('editQuickActionName').value = action.name;
+            document.getElementById('editQuickActionAmount').value = action.amount;
+            document.getElementById('editQuickActionEmoji').value = action.emoji;
+            document.getElementById('editQuickActionCategory').value = action.category;
+            document.getElementById('editQuickActionPayment').value = action.payment;
+
+            const modal = document.getElementById('quickActionEditModal');
+            modal.classList.remove('hidden');
+        }
+
+        function closeQuickActionEditModal() {
+            document.getElementById('quickActionEditModal').classList.add('hidden');
+        }
+
+        // 儲存快捷動作的客製化內容
+        function saveQuickActionEdit() {
+            const id = document.getElementById('editQuickActionId').value;
+            const name = document.getElementById('editQuickActionName').value.trim();
+            const amount = parseInt(document.getElementById('editQuickActionAmount').value);
+            const emoji = document.getElementById('editQuickActionEmoji').value.trim() || '🏷️';
+            const category = document.getElementById('editQuickActionCategory').value;
+            const payment = document.getElementById('editQuickActionPayment').value;
+
+            if (!name || isNaN(amount) || amount <= 0) {
+                showToast('請填寫正確的名稱與金額！', 'error');
+                return;
+            }
+
+            quickActions = quickActions.map(q => {
+                if (q.id === id) {
+                    return { id, name, amount, category, payment, emoji };
+                }
+                return q;
+            });
+
+            if (storageAvailable) {
+                localStorage.setItem('bobo_quick_actions', JSON.stringify(quickActions));
+            }
+            showToast('快捷動作修改完成！', 'success');
+            closeQuickActionEditModal();
+            renderQuickActions();
+        }
+
+        // 計算總額並重繪介面 (Reactive State)
+        function updateDashboard() {
+            let totalIncome = 0;
+            let totalExpense = 0;
+            let totalSavings = 0;
+
+            transactions.forEach(t => {
+                if (t.type === 'income') {
+                    totalIncome += t.amount;
+                } else if (t.type === 'expense') {
+                    totalExpense += t.amount;
+                } else if (t.type === 'saving') {
+                    totalSavings += t.amount; // 累加所有的儲蓄明細 (包含自動撥入與手動儲蓄)
+                }
+            });
+
+            // 1. 每月固定儲蓄金
+            document.getElementById('currentSavings').innerText = `$${totalSavings.toLocaleString()}`;
+            document.getElementById('savingGoalDisplay').innerText = `$${savingsGoal.toLocaleString()}`;
+            
+            const savingPercent = Math.min(100, Math.floor((totalSavings / savingsGoal) * 100));
+            document.getElementById('savingProgressBar').style.width = `${savingPercent}%`;
+            document.getElementById('savingPercent').innerText = `${savingPercent}%`;
+
+            // 2. 當前旅遊基金：初始設定基礎額 + 總儲蓄金 - 總支出金 (即時扣除支出，直接計算)
+            const dynamicTravelFund = travelFundAmount + totalSavings - totalExpense;
+            // 允許呈現負值或極低值，並在介面提供柔和色彩表示，低於 0 元時顯示 $0 並進行安全警告
+            const displayFundValue = dynamicTravelFund < 0 ? 0 : dynamicTravelFund;
+            document.getElementById('travelFund').innerText = `$${displayFundValue.toLocaleString()}`;
+            
+            const travelCard = document.getElementById('travelFund').parentElement.parentElement;
+            if (dynamicTravelFund < 0) {
+                travelCard.style.border = "1px solid #C99E93"; // 若超支扣到負數，邊框提示變為豆沙紅
+            } else {
+                travelCard.style.border = "1px solid rgba(255, 255, 255, 0.6)";
+            }
+
+            // 3. 更新本月總支出與進度
+            document.getElementById('totalExpenses').innerText = `$${totalExpense.toLocaleString()}`;
+            document.getElementById('budgetGoalDisplay').innerText = `$${budgetGoal.toLocaleString()}`;
+            
+            const budgetPercent = Math.min(100, Math.floor((totalExpense / budgetGoal) * 100));
+            const budgetBar = document.getElementById('budgetProgressBar');
+            budgetBar.style.width = `${budgetPercent}%`;
+            document.getElementById('budgetPercent').innerText = `${budgetPercent}%`;
+
+            // 預算超支警示
+            if (totalExpense > budgetGoal) {
+                budgetBar.className = 'bg-morandi-rose h-full rounded-full transition-all duration-500';
+                showToast(`注意！已超出本月預算計畫！(目前支出：$${totalExpense.toLocaleString()})`, 'warning');
+            } else {
+                budgetBar.className = 'bg-morandi-sage h-full rounded-full transition-all duration-500';
+            }
+
+            // 4. 重繪表格與圖表
+            renderHistoryTable();
+            renderCategoryChart(transactions);
+        }
+
+        // 開啟快速記帳金額確認 Modal
+        function openQuickAddConfirmModal(id) {
+            const action = quickActions.find(q => q.id === id);
+            if (!action) return;
+
+            document.getElementById('quickAddActionId').value = action.id;
+            document.getElementById('quickAddConfirmTitle').innerText = `${action.emoji} 快速記帳：${action.name}`;
+            document.getElementById('quickAddConfirmSubtitle').innerText = `分類：${action.category} · 支付方式：${action.payment}`;
+            document.getElementById('quickAddConfirmAmount').value = action.amount;
+
+            const modal = document.getElementById('quickAddConfirmModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.firstElementChild.classList.remove('scale-95');
+                modal.firstElementChild.classList.add('scale-100');
+            }, 50);
+        }
+
+        // 關閉快速記帳金額確認 Modal
+        function closeQuickAddConfirmModal() {
+            const modal = document.getElementById('quickAddConfirmModal');
+            modal.firstElementChild.classList.add('scale-95');
+            modal.firstElementChild.classList.remove('scale-100');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                document.getElementById('quickAddActionId').value = '';
+            }, 200);
+        }
+
+        // 送出快速記帳
+        function submitQuickAdd() {
+            const id = document.getElementById('quickAddActionId').value;
+            const amount = parseInt(document.getElementById('quickAddConfirmAmount').value);
+            
+            const action = quickActions.find(q => q.id === id);
+            if (!action) return;
+
+            if (isNaN(amount) || amount <= 0) {
+                showToast('請輸入正確的金額！', 'error');
+                return;
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+            const newTransaction = {
+                id: Date.now() + Math.random().toString(36).substr(2, 5),
+                type: 'expense',
+                amount: amount,
+                category: action.category,
+                date: today,
+                payment: action.payment,
+                remark: `一鍵記帳：${action.name}`
+            };
+
+            transactions.unshift(newTransaction);
+            if (storageAvailable) {
+                localStorage.setItem('bobo_transactions', JSON.stringify(transactions));
+            }
+            
+            showToast(`已成功登記一筆「${action.name}」$${amount.toLocaleString()}！`, 'success');
+            closeQuickAddConfirmModal();
+            updateDashboard();
+        }
+
+        // 處理手動新增表單
+        function handleFormSubmit(event) {
+            event.preventDefault();
+            
+            const type = document.getElementById('formType').value;
+            const category = document.getElementById('formCategory').value;
+            const date = document.getElementById('formDate').value;
+            const amount = parseInt(document.getElementById('formAmount').value);
+            const payment = document.getElementById('formPayment').value;
+            let remark = document.getElementById('formRemark').value.trim();
+
+            if (!amount || amount <= 0) {
+                showToast('請輸入正確的金額！', 'error');
+                return;
+            }
+
+            if (!remark) {
+                remark = `${category}交易`;
+            }
+
+            const newTransaction = {
+                id: Date.now() + Math.random().toString(36).substr(2, 5),
+                type,
+                amount,
+                category,
+                date,
+                payment,
+                remark
+            };
+
+            transactions.unshift(newTransaction);
+            if (storageAvailable) {
+                localStorage.setItem('bobo_transactions', JSON.stringify(transactions));
+            }
+            
+            // 清空部分表單
+            document.getElementById('formAmount').value = '';
+            document.getElementById('formRemark').value = '';
+            
+            showToast('記帳成功！數據已即時更新。', 'success');
+            updateDashboard();
+        }
+
+        // 渲染歷史交易明細
+        function renderHistoryTable() {
+            const listContainer = document.getElementById('historyList');
+            const typeFilter = document.getElementById('typeFilter').value;
+            const searchQuery = document.getElementById('historySearch').value.toLowerCase();
+            const emptyState = document.getElementById('tableEmptyState');
+
+            listContainer.innerHTML = '';
+
+            // 依據條件篩選
+            const filtered = transactions.filter(t => {
+                const matchesType = (typeFilter === 'all') || (t.type === typeFilter);
+                const matchesSearch = t.remark.toLowerCase().includes(searchQuery) || 
+                                      t.category.toLowerCase().includes(searchQuery) ||
+                                      t.payment.toLowerCase().includes(searchQuery);
+                return matchesType && matchesSearch;
+            });
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+                emptyState.classList.remove('flex');
+            }
+
+            filtered.forEach(t => {
+                let sign = '-';
+                let amountColor = 'text-morandi-rose';
+                let bgIndicator = 'bg-morandi-roseLight text-morandi-rose';
+
+                if (t.type === 'income') {
+                    sign = '+';
+                    amountColor = 'text-morandi-sage';
+                    bgIndicator = 'bg-morandi-sageLight text-morandi-sage';
+                } else if (t.type === 'saving') {
+                    sign = '+';
+                    amountColor = 'text-morandi-blue';
+                    bgIndicator = 'bg-morandi-blueLight text-morandi-blue';
+                }
+
+                // 取小圖標或類別代表文字
+                let catEmoji = '🏷️';
+                if (t.category === '餐飲') catEmoji = '🍔';
+                else if (t.category === '寵物') catEmoji = '🐾';
+                else if (t.category === '娛樂') catEmoji = '🎬';
+                else if (t.category === '交通') catEmoji = '🚗';
+                else if (t.category === '生活用品') catEmoji = '🧴';
+                else if (t.category === '股票') catEmoji = '📈';
+                else if (t.category === '其他支出') catEmoji = '💸';
+                else if (t.category === '薪資') catEmoji = '💼';
+                else if (t.category === '獎金') catEmoji = '🎁';
+                else if (t.category === '投資理財') catEmoji = '📈';
+                else if (t.type === 'saving') catEmoji = '🏦'; // 儲蓄小圖標
+
+                const card = document.createElement('div');
+                card.className = `flex items-center justify-between p-3.5 bg-white border border-gray-100/80 rounded-2xl hover:border-gray-200 transition-all shadow-sm`;
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg ${bgIndicator} font-semibold">
+                            ${catEmoji}
+                        </div>
+                        <div class="text-left">
+                            <span class="block text-xs text-gray-400 font-medium">${t.date} · ${t.payment}</span>
+                            <span class="text-sm font-bold text-morandi-dark">${t.remark}</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <span class="text-sm font-extrabold ${amountColor}">${sign}$${t.amount.toLocaleString()}</span>
+                        <button onclick="requestDelete('${t.id}')" class="text-gray-300 hover:text-morandi-rose w-7 h-7 rounded-lg hover:bg-morandi-roseLight flex items-center justify-center transition-colors">
+                            <i class="fa-regular fa-trash-can text-sm"></i>
+                        </button>
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+        }
+
+        // 開啟與關閉刪除 Modal 流程
+        function requestDelete(id) {
+            pendingDeleteId = id;
+            const modal = document.getElementById('deleteModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.firstElementChild.classList.remove('scale-95');
+                modal.firstElementChild.classList.add('scale-100');
+            }, 50);
+        }
+
+        function closeDeleteModal() {
+            const modal = document.getElementById('deleteModal');
+            modal.firstElementChild.classList.add('scale-95');
+            modal.firstElementChild.classList.remove('scale-100');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                pendingDeleteId = null;
+            }, 200);
+        }
+
+        function executeDelete() {
+            if (pendingDeleteId) {
+                transactions = transactions.filter(t => t.id !== pendingDeleteId);
+                if (storageAvailable) {
+                    localStorage.setItem('bobo_transactions', JSON.stringify(transactions));
+                }
+                showToast('已安全刪除該筆記帳紀錄。', 'warning');
+                closeDeleteModal();
+                updateDashboard();
+            }
+        }
+
+        // 開啟與調整預算
+        function openBudgetModal() {
+            document.getElementById('newBudgetInput').value = budgetGoal;
+            const modal = document.getElementById('budgetModal');
+            modal.classList.remove('hidden');
+        }
+
+        function closeBudgetModal() {
+            document.getElementById('budgetModal').classList.add('hidden');
+        }
+
+        function saveNewBudget() {
+            const val = parseInt(document.getElementById('newBudgetInput').value);
+            if (val && val > 0) {
+                budgetGoal = val;
+                if (storageAvailable) {
+                    localStorage.setItem('bobo_budget', budgetGoal);
+                }
+                showToast('本月總支出預算變更成功！', 'success');
+                closeBudgetModal();
+                updateDashboard();
+            } else {
+                showToast('請輸入有效的預算金額！', 'error');
+            }
+        }
+
+        // 開啟與調整儲蓄目標
+        function openSavingsGoalModal() {
+            document.getElementById('newSavingsGoalInput').value = savingsGoal;
+            const modal = document.getElementById('savingsGoalModal');
+            modal.classList.remove('hidden');
+        }
+
+        function closeSavingsGoalModal() {
+            document.getElementById('savingsGoalModal').classList.add('hidden');
+        }
+
+        function saveNewSavingsGoal() {
+            const val = parseInt(document.getElementById('newSavingsGoalInput').value);
+            if (val && val > 0) {
+                savingsGoal = val;
+                if (storageAvailable) {
+                    localStorage.setItem('bobo_savings_goal', savingsGoal);
+                }
+                showToast('每月儲蓄目標變更成功！', 'success');
+                closeSavingsGoalModal();
+                updateDashboard();
+            } else {
+                showToast('請輸入有效的儲蓄金額目標！', 'error');
+            }
+        }
+
+        // 開啟與調整旅遊基金初始額
+        function openTravelFundModal() {
+            document.getElementById('newTravelFundInput').value = travelFundAmount;
+            const modal = document.getElementById('travelFundModal');
+            modal.classList.remove('hidden');
+        }
+
+        function closeTravelFundModal() {
+            document.getElementById('travelFundModal').classList.add('hidden');
+        }
+
+        function saveNewTravelFund() {
+            const val = parseInt(document.getElementById('newTravelFundInput').value);
+            if (!isNaN(val) && val >= 0) {
+                travelFundAmount = val;
+                if (storageAvailable) {
+                    localStorage.setItem('bobo_travel_fund', travelFundAmount);
+                }
+                showToast('旅遊基礎基金調整成功！會即時與收支重新計算結果。', 'success');
+                closeTravelFundModal();
+                updateDashboard();
+            } else {
+                showToast('請輸入有效的基金金額！', 'error');
+            }
+        }
+
+        /* --- 備份系統核心功能 (JSON 格式備份與還原) --- */
+        
+        // 匯出資料為備份檔 (.json)
+        function exportData() {
+            const backupPayload = {
+                budgetGoal: budgetGoal,
+                savingsGoal: savingsGoal,
+                travelFundAmount: travelFundAmount,
+                quickActions: quickActions,
+                transactions: transactions,
+                exportDate: new Date().toISOString()
+            };
+
+            try {
+                const dataString = JSON.stringify(backupPayload, null, 2);
+                const blob = new Blob([dataString], { type: "application/json" });
+                const downloadUrl = URL.createObjectURL(blob);
+                
+                const tempLink = document.createElement("a");
+                tempLink.href = downloadUrl;
+                tempLink.download = `bobo_accounting_backup_${new Date().toISOString().split('T')[0]}.json`;
+                document.body.appendChild(tempLink);
+                tempLink.click();
+                
+                document.body.removeChild(tempLink);
+                URL.revokeObjectURL(downloadUrl);
+                
+                showToast("📤 備份成功！資料備份檔 (.json) 已下載至您的裝置。", "success");
+            } catch (err) {
+                showToast("匯出資料時發生未預期錯誤！", "error");
+            }
+        }
+
+        // 從備份檔還原資料
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    
+                    // 核心必填欄位驗證，防止格式異常毀壞網頁
+                    if (!imported.transactions || !Array.isArray(imported.transactions)) {
+                        throw new Error("無效的資料格式");
+                    }
+
+                    // 重新將匯入之資料賦值給全域狀態
+                    budgetGoal = imported.budgetGoal || 15000;
+                    savingsGoal = imported.savingsGoal || 10000;
+                    travelFundAmount = imported.travelFundAmount || 5000;
+                    
+                    if (imported.quickActions && Array.isArray(imported.quickActions)) {
+                        quickActions = imported.quickActions;
+                    }
+                    transactions = imported.transactions;
+
+                    // 若本機空間可儲存，立即複寫寫入
+                    if (storageAvailable) {
+                        localStorage.setItem('bobo_budget', budgetGoal);
+                        localStorage.setItem('bobo_savings_goal', savingsGoal);
+                        localStorage.setItem('bobo_travel_fund', travelFundAmount);
+                        localStorage.setItem('bobo_quick_actions', JSON.stringify(quickActions));
+                        localStorage.setItem('bobo_transactions', JSON.stringify(transactions));
+                    }
+
+                    // 完全重新渲染畫面與統計
+                    renderQuickActions();
+                    updateDashboard();
+                    showToast("📥 資料匯入成功！所有歷史明細、自訂設定已完美還原！", "success");
+                } catch (err) {
+                    showToast("讀取失敗！請確認檔案是否為正確的記帳備份檔 (.json)。", "error");
+                }
+            };
+            reader.readAsText(file);
+            // 清空檔案輸入欄位，讓同個檔案可以重複點擊上傳
+            event.target.value = '';
+        }
+
+        // 安全清除資料確認彈窗
+        function requestClearAll() {
+            const modal = document.getElementById('clearAllModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.firstElementChild.classList.remove('scale-95');
+                modal.firstElementChild.classList.add('scale-100');
+            }, 50);
+        }
+
+        function closeClearAllModal() {
+            const modal = document.getElementById('clearAllModal');
+            modal.firstElementChild.classList.add('scale-95');
+            modal.firstElementChild.classList.remove('scale-100');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
+        function executeClearAll() {
+            if (storageAvailable) {
+                localStorage.removeItem('bobo_budget');
+                localStorage.removeItem('bobo_savings_goal');
+                localStorage.removeItem('bobo_travel_fund');
+                localStorage.removeItem('bobo_quick_actions');
+                localStorage.removeItem('bobo_transactions');
+            }
+
+            // 全部重置為出廠設定
+            budgetGoal = 15000;
+            savingsGoal = 10000;
+            travelFundAmount = 5000;
+            quickActions = [
+                { id: 'q1', name: '吃大餐', amount: 1000, category: '餐飲', payment: '信用卡', emoji: '🍔' },
+                { id: 'q2', name: '波波零食', amount: 350, category: '寵物', payment: '現金', emoji: '🐰' },
+                { id: 'q3', name: '波波草', amount: 450, category: '寵物', payment: '行動支付', emoji: '🌱' },
+                { id: 'q4', name: '波波飼料', amount: 1200, category: '寵物', payment: '信用卡', emoji: '🐾' },
+                { id: 'q5', name: '波波用品', amount: 450, category: '寵物', payment: '行動支付', emoji: '🧸' },
+                { id: 'q6', name: '買股', amount: 5000, category: '股票', payment: '銀行轉帳', emoji: '📈' }
+            ];
+            transactions = [];
+
+            closeClearAllModal();
+            renderQuickActions();
+            updateDashboard();
+            showToast("🧹 所有數據已被重設回出廠狀態！", "warning");
+        }
+
+        // 重繪分類圓餅圖
+        function renderCategoryChart(data) {
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            const emptyState = document.getElementById('chartEmptyState');
+
+            // 僅撈取支出，並進行類別分類累加
+            const expensesOnly = data.filter(t => t.type === 'expense');
+            
+            if (expensesOnly.length === 0) {
+                emptyState.style.display = 'flex';
+                if (expenseChartInstance) {
+                    expenseChartInstance.destroy();
+                    expenseChartInstance = null;
+                }
+                return;
+            } else {
+                emptyState.style.display = 'none';
+            }
+
+            const categorySums = {};
+            expensesOnly.forEach(e => {
+                categorySums[e.category] = (categorySums[e.category] || 0) + e.amount;
+            });
+
+            const labels = Object.keys(categorySums);
+            const values = Object.values(categorySums);
+
+            // 莫蘭迪漸層色調
+            const morandiPalette = [
+                '#9EB097', // 鼠尾草綠
+                '#C99E93', // 豆沙紅
+                '#98ADB8', // 霧霾藍
+                '#C2A37A', // 芥末黃
+                '#BCAAA4', // 暖可可
+                '#D1CDCE'  // 暖淺灰
+            ];
+
+            // 若圖表已存在則銷毀重建，以套用最新數據
+            if (expenseChartInstance) {
+                expenseChartInstance.destroy();
+            }
+
+            expenseChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: morandiPalette.slice(0, labels.length),
+                        borderWidth: 2,
+                        borderColor: '#FCFAF7',
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: '#4E534C',
+                                font: {
+                                    family: 'Inter, Noto Sans TC',
+                                    size: 11,
+                                    weight: '500'
+                                },
+                                padding: 12,
+                                usePointStyle: true,
+                                pointStyle: 'circle'
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const value = context.parsed;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = Math.round((value / total) * 100);
+                                    return ` ${context.label}: $${value.toLocaleString()} (${percentage}%)`;
+                                }
+                            },
+                            backgroundColor: 'rgba(78, 83, 76, 0.9)',
+                            titleFont: { family: 'Noto Sans TC' },
+                            bodyFont: { family: 'Noto Sans TC' },
+                            padding: 10,
+                            cornerRadius: 12
+                        }
+                    },
+                    cutout: '65%'
+                }
+            });
+        }
+    </script>
+</body>
+</html>
